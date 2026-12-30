@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair quote request · Revmind</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+<style>
+  .card { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.25); color: inherit; font: inherit; }
+  button { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #31d1ff; color: #001018; font-weight: 700; font-size: 1rem; cursor: pointer; }
+  button:disabled { opacity: 0.5; }
+  .line { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+  .line span { flex: 1; }
+  .line input { width: 110px; flex: none; }
+  .err { color: #ff8a8a; }
+  .ok { color: #7ee2a8; }
+</style>
+</head>
+<body>
+<main class="hero" style="max-width: 620px">
+<p class="brand">Revmind</p>
+<h1>Repair quote request</h1>
+<p class="lede" id="intro">Loading…</p>
+
+<div id="request" hidden>
+  <div class="card">
+    <p><strong id="car"></strong><br><span class="muted" id="region"></span></p>
+    <p class="muted" id="notes"></p>
+  </div>
+
+  <form id="form" class="card">
+    <h3 style="margin-top:0">Your price</h3>
+    <div id="lines"></div>
+    <label for="total">Total, including parts, labor, fees and tax ($)</label>
+    <input id="total" inputmode="decimal" required placeholder="e.g. 640">
+    <label for="shop">Shop name</label>
+    <input id="shop" required maxlength="120">
+    <label for="phone">Phone (so the driver can call you)</label>
+    <input id="phone" maxlength="30" inputmode="tel">
+    <label for="contact">Your name (optional)</label>
+    <input id="contact" maxlength="80">
+    <label for="when">Earliest availability (optional)</label>
+    <input id="when" maxlength="60" placeholder="e.g. Tomorrow 9 AM">
+    <label for="msg">Notes (optional)</label>
+    <textarea id="msg" rows="3" maxlength="800" placeholder="Parts brand, warranty, anything the driver should know"></textarea>
+    <button id="send" type="submit">Send my price</button>
+    <p id="status"></p>
+  </form>
+  <p class="muted">The driver sees your shop name, price and notes, and decides who to call. Revmind doesn't charge shops anything.</p>
+</div>
+<p class="muted"><a href="index.html">What is Revmind?</a> · <a href="privacy.html">Privacy</a></p>
+</main>
+<script>
+const API = "https://tnmwcftxaaujssnnoncn.supabase.co/functions/v1/bids";
+const token = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let lines = [];
+
+async function call(body) {
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, ...body }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+async function load() {
+  try {
+    const r = await call({ action: "get" });
+    lines = r.lines || [];
+    $("car").textContent = r.car;
+    $("region").textContent = r.region ? `Near ${r.region}` : "";
+    $("notes").textContent = r.notes || "";
+    $("lines").innerHTML = "<p class='muted'>Work needed (price each line if you like):</p>" + lines.map((l, i) =>
+      `<div class="line"><span>${esc(l.description)}</span><input id="lp${i}" inputmode="decimal" placeholder="$"></div>`).join("");
+    $("intro").textContent = r.open
+      ? "A Revmind driver is comparing prices for this repair. Send your best price below; it only takes a minute."
+      : "This request is closed. Thanks for your interest.";
+    $("request").hidden = false;
+    if (!r.open) $("form").hidden = true;
+  } catch (e) {
+    $("intro").textContent = e.message;
+  }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const total = parseFloat($("total").value.replace(/[$,]/g, ""));
+  if (!(total > 0)) { $("status").innerHTML = "<span class='err'>Enter a total price.</span>"; return; }
+  $("send").disabled = true; $("status").textContent = "Sending…";
+  try {
+    await call({
+      action: "bid", total, shop_name: $("shop").value, shop_phone: $("phone").value,
+      contact_name: $("contact").value, available_on: $("when").value, notes: $("msg").value,
+      line_prices: lines.map((l, i) => ({ description: l.description, price: parseFloat(($("lp" + i).value || "").replace(/[$,]/g, "")) || null })),
+    });
+    $("status").innerHTML = "<span class='ok'>Sent. The driver will contact you if they choose your shop.</span>";
+    $("form").querySelectorAll("input, textarea").forEach((x) => (x.disabled = true));
+  } catch (e) {
+    $("status").innerHTML = `<span class='err'>${esc(e.message)}</span>`;
+    $("send").disabled = false;
+  }
+});
+load();
+</script>
+</body>
+</html>

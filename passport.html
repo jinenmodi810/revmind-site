@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car Passport · Revmind</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+<style>
+  .card { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px; }
+  .stat b { display: block; font-size: 1.4rem; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+  .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: rgba(126,226,168,0.18); color: #7ee2a8; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main class="hero" style="max-width: 680px">
+<p class="brand">Revmind · Car Passport</p>
+<h1 id="car">Loading…</h1>
+<p class="muted" id="sub"></p>
+<div id="body" hidden>
+  <div class="grid">
+    <div class="stat"><span class="muted">Odometer</span><b id="odo">--</b></div>
+    <div class="stat"><span class="muted">Measured MPG</span><b id="mpg">--</b></div>
+    <div class="stat"><span class="muted">Service records</span><b id="svc">0</b></div>
+    <div class="stat"><span class="muted">Fill-ups logged</span><b id="fills">0</b></div>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Service history</h3>
+    <table id="services"></table>
+  </div>
+  <div class="card" id="issuesCard" hidden>
+    <h3 style="margin-top:0">Open issues the owner logged</h3>
+    <ul id="issues"></ul>
+  </div>
+  <p class="muted" id="note"></p>
+</div>
+<p class="muted"><a href="index.html">What is Revmind?</a></p>
+</main>
+<script>
+const API = "https://tnmwcftxaaujssnnoncn.supabase.co/functions/v1/passport";
+const token = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n = (x) => (x == null ? "--" : Math.round(x).toLocaleString("en-US"));
+(async () => {
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
+    const p = await r.json();
+    if (!r.ok) throw new Error(p.error || "This link isn't active.");
+    $("car").textContent = p.car;
+    $("sub").textContent = [p.engine, p.vin ? `VIN ${p.vin}` : null, p.tracked_since ? `Tracked since ${p.tracked_since}` : null].filter(Boolean).join(" · ");
+    $("odo").textContent = p.odometer ? `${n(p.odometer)} mi` : "--";
+    $("mpg").textContent = p.measured_mpg ?? "--";
+    $("svc").textContent = p.services.length;
+    $("fills").textContent = p.photo_verified_fillups ? `${p.fillups} (${p.photo_verified_fillups} photo-verified)` : p.fillups;
+    $("services").innerHTML = p.services.length
+      ? p.services.map((s) => `<tr><td>${esc(s.day)}</td><td><strong>${esc(s.kind)}</strong>${s.shop ? `<br><span class="muted">${esc(s.shop)}</span>` : ""}</td><td>${s.odometer ? n(s.odometer) + " mi" : ""}</td><td>${s.verified ? `<span class="badge">${esc(s.verified)}-verified</span>` : ""}</td></tr>`).join("")
+      : "<tr><td class='muted'>No service records yet.</td></tr>";
+    if (p.open_issues?.length) { $("issuesCard").hidden = false; $("issues").innerHTML = p.open_issues.map((i) => `<li>${esc(i)}</li>`).join(""); }
+    $("note").textContent = p.note;
+    $("body").hidden = false;
+  } catch (e) {
+    $("car").textContent = e.message;
+  }
+})();
+</script>
+</body>
+</html>
