@@ -42,26 +42,30 @@
     <input id="phone" maxlength="30" inputmode="tel">
     <label for="contact">Your name (optional)</label>
     <input id="contact" maxlength="80">
-    <label for="when">Earliest availability (optional)</label>
-    <input id="when" maxlength="60" placeholder="e.g. Tomorrow 9 AM">
+    <label for="date">Earliest day you can do it</label>
+    <input id="date" type="date">
+    <label for="when">Time or details (optional)</label>
+    <input id="when" maxlength="60" placeholder="e.g. 9 AM, about 1 hour, walk-ins OK">
     <label for="msg">Notes (optional)</label>
     <textarea id="msg" rows="3" maxlength="800" placeholder="Parts brand, warranty, anything the driver should know"></textarea>
     <button id="send" type="submit">Send my price</button>
     <p id="status"></p>
   </form>
-  <p class="muted">The driver sees your shop name, price and notes, and decides who to call. Revmind doesn't charge shops anything.</p>
+  <p class="muted">The driver sees your shop name, price, availability and notes, and decides who to call. Revmind doesn't charge shops anything.</p>
 </div>
 <p class="muted"><a href="index.html">What is Revmind?</a> · <a href="privacy.html">Privacy</a></p>
 </main>
 <script>
 const API = "https://tnmwcftxaaujssnnoncn.supabase.co/functions/v1/bids";
-const token = new URLSearchParams(location.search).get("t") || "";
+const qs = new URLSearchParams(location.search);
+const token = qs.get("t") || "";
+const sid = qs.get("s") || "";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let lines = [];
 
 async function call(body) {
-  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, ...body }) });
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, s: sid, ...body }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || "Something went wrong.");
   return data;
@@ -76,8 +80,11 @@ async function load() {
     $("notes").textContent = r.notes || "";
     $("lines").innerHTML = "<p class='muted'>Work needed (price each line if you like):</p>" + lines.map((l, i) =>
       `<div class="line"><span>${esc(l.description)}</span><input id="lp${i}" inputmode="decimal" placeholder="$"></div>`).join("");
+    if (r.shop_name) $("shop").value = r.shop_name;
+    $("date").min = new Date().toISOString().slice(0, 10);
+    if (r.kind === "tires") { document.querySelector("h1").textContent = "Tire quote request"; document.title = "Tire quote request · Revmind"; }
     $("intro").textContent = r.open
-      ? "A Revmind driver is comparing prices for this repair. Send your best price below; it only takes a minute."
+      ? `A Revmind driver is comparing prices for this ${r.kind === "tires" ? "tire job" : "repair"}. Send your best price and when you can do it; it only takes a minute.`
       : "This request is closed. Thanks for your interest.";
     $("request").hidden = false;
     if (!r.open) $("form").hidden = true;
@@ -94,7 +101,7 @@ $("form").addEventListener("submit", async (ev) => {
   try {
     await call({
       action: "bid", total, shop_name: $("shop").value, shop_phone: $("phone").value,
-      contact_name: $("contact").value, available_on: $("when").value, notes: $("msg").value,
+      contact_name: $("contact").value, available_on: $("when").value, available_date: $("date").value || null, notes: $("msg").value,
       line_prices: lines.map((l, i) => ({ description: l.description, price: parseFloat(($("lp" + i).value || "").replace(/[$,]/g, "")) || null })),
     });
     $("status").innerHTML = "<span class='ok'>Sent. The driver will contact you if they choose your shop.</span>";
